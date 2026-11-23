@@ -12,6 +12,7 @@ import {
 import { supabase } from './lib/supabase.js';
 import RunningText from './auth/RunningText';
 import LoginForm from './auth/LoginForm';
+import UpdateModal from './components/UpdateModal';
 
 
 // ============================================================================
@@ -296,7 +297,7 @@ const LoginScreen = ({ onLoginSuccess }) => {
               />
             </div>
             
-            <h1 className="text-3xl font-bold text-white mb-2 font-serif">SDIT Izzatul Islam </h1>
+            <h1 className="text-3xl font-bold text-white mb-2 font-serif">SDIT Izzatul Islam Karawang</h1>
             <p className="text-amber-200/80 text-xs font-bold uppercase tracking-[0.25em]">Portal Presensi</p>
             
             <LoginLiveClock />
@@ -728,7 +729,7 @@ const PresensiAcara = ({ user }) => {
 };
 
 // ============================================================================
-// --- KOMPONEN: MODUL PRESENSI ---
+// --- KOMPONEN: MODUL PRESENSI (AUTO-DETECT ACARA & SMART LOCK FINAL) ---
 // ============================================================================
 const AbsenScreen = ({ user }) => {
   const [activeTab, setActiveTab] = useState("masuk");
@@ -739,10 +740,14 @@ const AbsenScreen = ({ user }) => {
   const [keteranganIzin, setKeteranganIzin] = useState("");
   const [todayRecord, setTodayRecord] = useState(null);
 
+  // --- STATE DETEKSI ACARA OTOMATIS ---
+  const [acaraHariIni, setAcaraHariIni] = useState(null);
+  const [isCheckingAcara, setIsCheckingAcara] = useState(true);
+
   const fetchTodayRecord = async () => {
-    if (!user || !user.username) return; 
+    if (!user || !user.username) return;
     try {
-      const tanggalStr = getTodayDateString(); 
+      const tanggalStr = getTodayDateString();
       const { data, error } = await supabase
         .from("absensi")
         .select("*")
@@ -751,11 +756,8 @@ const AbsenScreen = ({ user }) => {
         .order("id", { ascending: false })
         .limit(1);
 
-      if (error) {
-        console.error("Error fetching record:", error);
-        setTodayRecord(null);
-      } else if (data && data.length > 0) {
-        setTodayRecord(data[0]); 
+      if (!error && data && data.length > 0) {
+        setTodayRecord(data[0]);
       } else {
         setTodayRecord(null);
       }
@@ -765,9 +767,50 @@ const AbsenScreen = ({ user }) => {
     }
   };
 
+  // PARALLEL FETCHING: Cek Absen + Cek Agenda Acara sekaligus (Zero-Lag)
   useEffect(() => {
-    fetchTodayRecord();
-  }, [activeTab]);
+    const initCheck = async () => {
+      if (!user || !user.username) return;
+      setIsCheckingAcara(true);
+      try {
+        const tanggalStr = getTodayDateString();
+        const [resAbsen, resAcara] = await Promise.all([
+          supabase
+            .from("absensi")
+            .select("*")
+            .eq("nip_guru", user.username)
+            .eq("tanggal", tanggalStr)
+            .order("id", { ascending: false })
+            .limit(1),
+          supabase
+            .from("agenda_acara")
+            .select("*")
+            .eq("tanggal", tanggalStr)
+            .maybeSingle(),
+            // Minimum display duration 900ms agar tulisan terbaca tanpa memperlambat jaringan lambat
+          new Promise((resolve) => setTimeout(resolve, 2000)),
+        ]);
+
+        if (!resAbsen.error && resAbsen.data && resAbsen.data.length > 0) {
+          setTodayRecord(resAbsen.data[0]);
+        } else {
+          setTodayRecord(null);
+        }
+
+        if (!resAcara.error && resAcara.data) {
+          setAcaraHariIni(resAcara.data);
+        } else {
+          setAcaraHariIni(null);
+        }
+      } catch (err) {
+        console.error("Error checking initial status:", err);
+      } finally {
+        setIsCheckingAcara(false);
+      }
+    };
+
+    initCheck();
+  }, [user?.username]);
 
   const handleAbsenGPS = async (mode) => {
     setIsLocating(true);
@@ -784,11 +827,18 @@ const AbsenScreen = ({ user }) => {
       async (position) => {
         try {
           const jarakMeter = Math.round(
-            calculateDistance(position.coords.latitude, position.coords.longitude, SCHOOL_LOCATION.latitude, SCHOOL_LOCATION.longitude)
+            calculateDistance(
+              position.coords.latitude,
+              position.coords.longitude,
+              SCHOOL_LOCATION.latitude,
+              SCHOOL_LOCATION.longitude
+            )
           );
 
           if (jarakMeter > SCHOOL_LOCATION.radiusAllowedMeters) {
-            setErrorMsg(`AKSES DITOLAK: Anda berada di luar radius sekolah. Jarak Anda: ${jarakMeter} meter (Maksimal: 25m).`);
+            setErrorMsg(
+              `AKSES DITOLAK: Anda berada di luar radius sekolah. Jarak Anda: ${jarakMeter} meter (Maksimal: 25m).`
+            );
             setIsLocating(false);
             return;
           }
@@ -799,13 +849,20 @@ const AbsenScreen = ({ user }) => {
 
           if (mode === "masuk") {
             if (todayRecord) {
-              setSuccessMsg(`Anda sudah mencatat kehadiran hari ini pada ${todayRecord.waktu_absen || "-"} WIB.`);
+              setSuccessMsg(
+                `Anda sudah mencatat kehadiran hari ini pada ${todayRecord.waktu_absen || "-"} WIB.`
+              );
               setIsLocating(false);
               return;
             }
 
-            let batasJam = 6, batasMenit = 50;
-            const { data: config } = await supabase.from("pengaturan").select("waktu_batas").eq("id", 1).single();
+            let batasJam = 6,
+              batasMenit = 50;
+            const { data: config } = await supabase
+              .from("pengaturan")
+              .select("waktu_batas")
+              .eq("id", 1)
+              .single();
             if (config && config.waktu_batas) {
               const p = config.waktu_batas.split(":");
               batasJam = parseInt(p[0]);
@@ -816,20 +873,23 @@ const AbsenScreen = ({ user }) => {
             jamMaksimal.setHours(batasJam, batasMenit, 0, 0);
             const statusAbsen = now <= jamMaksimal ? "Tepat Waktu" : "Terlambat";
 
-            const { error } = await supabase.from("absensi").insert([{
-              nip_guru: user.username,
-              nama_guru: user.name,
-              tanggal: tanggalStr,
-              waktu_absen: waktuStr,
-              status: statusAbsen,
-              jarak: `${jarakMeter} Meter`,
-              jenis_absen: "Hadir",
-            }]);
+            const { error } = await supabase.from("absensi").insert([
+              {
+                nip_guru: user.username,
+                nama_guru: user.name,
+                tanggal: tanggalStr,
+                waktu_absen: waktuStr,
+                status: statusAbsen,
+                jarak: `${jarakMeter} Meter`,
+                jenis_absen: "Hadir",
+              },
+            ]);
 
             if (error) throw error;
-            setSuccessMsg(`BERHASIL: Tercatat pukul ${waktuStr} WIB. Jarak Anda: ${jarakMeter}m.`);
+            setSuccessMsg(
+              `BERHASIL: Tercatat pukul ${waktuStr} WIB. Jarak Anda: ${jarakMeter}m.`
+            );
             fetchTodayRecord();
-            
           } else if (mode === "pulang") {
             if (!todayRecord) {
               setErrorMsg("Gagal: Anda belum melakukan Absen Masuk hari ini!");
@@ -837,20 +897,27 @@ const AbsenScreen = ({ user }) => {
               return;
             }
             if (todayRecord.waktu_pulang) {
-              setSuccessMsg(`Anda sudah Absen Pulang hari ini pada ${todayRecord.waktu_pulang} WIB, :).`);
+              setSuccessMsg(
+                `Anda sudah Absen Pulang hari ini pada ${todayRecord.waktu_pulang} WIB, :).`
+              );
               setIsLocating(false);
               return;
             }
 
             if (now.getHours() < 16) {
-              setErrorMsg("Sesuai SOP Sekolah, mohon lakukan absensi pulang tepat pada atau setelah pukul 16.00.");
+              setErrorMsg(
+                "Sesuai SOP Sekolah, mohon lakukan absensi pulang tepat pada atau setelah pukul 16.00."
+              );
               setIsLocating(false);
               return;
             }
 
-            const { error } = await supabase.from("absensi").update({ waktu_pulang: waktuStr }).eq("id", todayRecord.id);
+            const { error } = await supabase
+              .from("absensi")
+              .update({ waktu_pulang: waktuStr })
+              .eq("id", todayRecord.id);
             if (error) throw error;
-            
+
             setSuccessMsg(`ABSEN PULANG BERHASIL! Tercatat pada ${waktuStr} WIB.`);
             fetchTodayRecord();
           }
@@ -903,8 +970,37 @@ const AbsenScreen = ({ user }) => {
     setIsLocating(false);
   };
 
+  // Status penguncian terpisah:
+  // 1. isAcaraAktif: Mengunci tab Absen Masuk & Pulang jika hari ini ada acara
+  // 2. sudahAbsenAcara: Mengunci tab Izin jika guru sudah absen hadir di acara
+  const isAcaraAktif = Boolean(
+    acaraHariIni || (todayRecord && todayRecord.jenis_absen?.includes("Acara"))
+  );
+  const sudahAbsenAcara = Boolean(
+    todayRecord && todayRecord.jenis_absen?.includes("Acara")
+  );
+
   return (
-    <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in duration-500 max-w-2xl mx-auto">
+    <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in duration-500 max-w-2xl mx-auto relative">
+      {/* ANIMASI POP-UP RINGAN SAAT MENGECEK AGENDA ACARA HARI INI */}
+      {isCheckingAcara && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"></div>
+          <div className="bg-white rounded-3xl shadow-2xl px-8 py-6 relative z-10 flex flex-col items-center gap-3 animate-in zoom-in-95 duration-200 border border-slate-100">
+            <div className="bg-indigo-50 p-3.5 rounded-2xl border border-indigo-100">
+              <RefreshCw className="h-7 w-7 text-indigo-600 animate-spin" />
+            </div>
+            <p className="text-sm font-bold text-slate-800">
+              Memeriksa Agenda Hari Ini...
+            </p>
+            <p className="text-xs text-slate-500">
+              Menngecek jadwal presensi reguler & acara
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* TAB NAVIGASI */}
       <div className="flex border-b border-slate-100 bg-slate-50 overflow-x-auto hide-scrollbar">
         <button
           onClick={() => {
@@ -918,7 +1014,12 @@ const AbsenScreen = ({ user }) => {
               : "border-transparent text-slate-500"
           }`}
         >
-          <LogIn className="h-4 w-4" /> Absen Masuk
+          {isAcaraAktif ? (
+            <Lock className="h-4 w-4 text-indigo-500" />
+          ) : (
+            <LogIn className="h-4 w-4" />
+          )}{" "}
+          Absen Masuk
         </button>
         <button
           onClick={() => {
@@ -932,7 +1033,12 @@ const AbsenScreen = ({ user }) => {
               : "border-transparent text-slate-500"
           }`}
         >
-          <LogOutIcon className="h-4 w-4" /> Absen Pulang
+          {isAcaraAktif ? (
+            <Lock className="h-4 w-4 text-indigo-500" />
+          ) : (
+            <LogOutIcon className="h-4 w-4" />
+          )}{" "}
+          Absen Pulang
         </button>
         <button
           onClick={() => {
@@ -946,12 +1052,17 @@ const AbsenScreen = ({ user }) => {
               : "border-transparent text-slate-500"
           }`}
         >
-          <FileText className="h-4 w-4" /> Izin / Sakit
+          {sudahAbsenAcara ? (
+            <Lock className="h-4 w-4 text-indigo-500" />
+          ) : (
+            <FileText className="h-4 w-4" />
+          )}{" "}
+          Izin / Sakit
         </button>
       </div>
 
       <div className="p-6 md:p-8 text-center relative overflow-hidden">
-      {errorMsg && (
+        {errorMsg && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-3 text-left">
             <AlertTriangle className="h-5 w-5 text-red-500 mt-0.5 flex-shrink-0" />
             <p className="text-sm text-red-700 font-medium">{errorMsg}</p>
@@ -964,33 +1075,53 @@ const AbsenScreen = ({ user }) => {
           </div>
         )}
 
-        {/* LOGIKA PENGUNCI EXPERT: JIKA SUDAH ABSEN ACARA, KUNCI SEMUA MODUL REGULER */}
-        {todayRecord && todayRecord.jenis_absen?.includes("Acara") ? (
+        {/* TAB MASUK & PULANG: TERKUNCI OTOMATIS JIKA HARI INI ADA ACARA */}
+        {(activeTab === "masuk" || activeTab === "pulang") && isAcaraAktif ? (
           <div className="animate-in zoom-in-95 duration-300 py-6">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-50 rounded-full mb-5 border-2 border-indigo-100 shadow-inner">
-              <Ticket className="h-8 w-8 text-indigo-500" />
+            <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-50 rounded-full mb-5 border-2 border-indigo-100 shadow-inner relative">
+              <Ticket className="h-8 w-8 text-indigo-600" />
+              <div className="absolute -bottom-1 -right-1 bg-indigo-600 text-white p-1.5 rounded-full border-2 border-white shadow-sm">
+                <Lock className="h-3 w-3" />
+              </div>
             </div>
-            <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">Modul Absensi Reguler Terkunci</h2>
+            <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">
+              Presensi Reguler Terkunci
+            </h2>
             <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 mt-4 max-w-md mx-auto text-left flex items-start gap-3 shadow-sm">
               <Info className="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" />
               <p className="text-sm text-indigo-800 leading-relaxed font-medium">
-                Sistem mendeteksi Anda telah mencatat kehadiran untuk kegiatan <strong className="text-indigo-900 border-b border-indigo-300">{todayRecord.jenis_absen}</strong> hari ini.
-                <br className="mb-3"/>
-                <span className="text-xs text-indigo-600 opacity-90 block mt-2">Seluruh proses presensi kepulangan dikelola khusus melalui menu <b>Presensi Acara</b>. Anda tidak dapat mengisi absen reguler atau izin di halaman ini.</span>
+                Sistem hari ini mendeteksi adanya acara{" "}
+                <strong className="text-indigo-950 border-b border-indigo-300">
+                  {acaraHariIni?.nama_acara || todayRecord?.jenis_absen}
+                </strong>
+                .
+                <span className="text-xs text-indigo-700 block mt-2.5 leading-relaxed">
+                  Silakan cek menu <b>Presensi Acara</b> di navigasi samping untuk
+                  mencatat kehadiran masuk & kepulangan acara. Jika Anda
+                  berhalangan hadir (Sakit/Izin), silakan gunakan tab{" "}
+                  <b>Izin / Sakit</b> di atas.
+                </span>
               </p>
             </div>
           </div>
         ) : (
           <>
-            {/* TAMPILAN NORMAL JIKA BUKAN HARI ACARA */}
             {activeTab === "masuk" && (
               <div className="animate-in slide-in-from-right-4 duration-300">
                 <div className="inline-flex items-center justify-center w-20 h-20 bg-emerald-50 rounded-full mb-5 border-2 border-emerald-100">
                   <MapPin className="h-8 w-8 text-emerald-600" />
                 </div>
-                <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">Pindai Lokasi Masuk Anda</h2>
-                <p className="text-slate-500 mb-6 text-sm max-w-sm mx-auto">Pastikan Anda berada di dalam area sekolah.</p>
-                <button onClick={() => handleAbsenGPS("masuk")} disabled={isLocating} className="w-full max-w-sm mx-auto py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-2 transition-all">
+                <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">
+                  Pindai Lokasi Masuk Anda
+                </h2>
+                <p className="text-slate-500 mb-6 text-sm max-w-sm mx-auto">
+                  Pastikan Anda berada di dalam area sekolah.
+                </p>
+                <button
+                  onClick={() => handleAbsenGPS("masuk")}
+                  disabled={isLocating}
+                  className="w-full max-w-sm mx-auto py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-2 transition-all"
+                >
                   {isLocating ? "Memindai..." : "Catat Kehadiran Masuk"}
                 </button>
               </div>
@@ -1001,49 +1132,126 @@ const AbsenScreen = ({ user }) => {
                 <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-50 rounded-full mb-5 border-2 border-indigo-100">
                   <LogOutIcon className="h-8 w-8 text-indigo-600" />
                 </div>
-                <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">Pindai Lokasi Pulang Anda</h2>
-                <p className="text-slate-500 mb-6 text-sm max-w-sm mx-auto">Akhiri jam kerja Anda hari ini. Sistem akan memperbarui rekam jejak kepulangan.</p>
-                <button onClick={() => handleAbsenGPS("pulang")} disabled={isLocating} className="w-full max-w-sm mx-auto py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-2 transition-all">
+                <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">
+                  Pindai Lokasi Pulang Anda
+                </h2>
+                <p className="text-slate-500 mb-6 text-sm max-w-sm mx-auto">
+                  Akhiri jam kerja Anda hari ini. Sistem akan memperbarui rekam
+                  jejak kepulangan.
+                </p>
+                <button
+                  onClick={() => handleAbsenGPS("pulang")}
+                  disabled={isLocating}
+                  className="w-full max-w-sm mx-auto py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-2 transition-all"
+                >
                   {isLocating ? "Memindai..." : "Catat Waktu Pulang"}
                 </button>
               </div>
             )}
 
-            {activeTab === "izin" && (
+{activeTab === "izin" && (
+              sudahAbsenAcara ? (
+                <div className="animate-in zoom-in-95 duration-300 py-6">
+                  <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-50 rounded-full mb-5 border-2 border-indigo-100 shadow-inner relative">
+                    <Ticket className="h-8 w-8 text-indigo-600" />
+                    <div className="absolute -bottom-1 -right-1 bg-indigo-600 text-white p-1.5 rounded-full border-2 border-white shadow-sm">
+                      <Lock className="h-3 w-3" />
+                    </div>
+                  </div>
+                  <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">
+                    Pengajuan Izin Terkunci
+                  </h2>
+                  <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 mt-4 max-w-md mx-auto text-left flex items-start gap-3 shadow-sm">
+                    <Info className="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" />
+                    <p className="text-sm text-indigo-800 leading-relaxed font-medium">
+                      Sistem mendeteksi Anda sudah tercatat hadir pada kegiatan{" "}
+                      <strong className="text-indigo-950 border-b border-indigo-300">
+                        {todayRecord.jenis_absen}
+                      </strong>{" "}
+                      hari ini.
+                      <span className="text-xs text-indigo-700 block mt-2.5 leading-relaxed">
+                        Untuk izin sebelum acara selesai, silakan mengajukan izin
+                        melalui <b>buku perizinan guru di kantor</b>.
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              ) : (
               <div className="animate-in slide-in-from-right-4 duration-300 text-left max-w-sm mx-auto">
                 {todayRecord && todayRecord.jenis_absen !== "Hadir" ? (
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 text-center">
-                    <div className="bg-amber-100 h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4"><FileText className="h-8 w-8 text-amber-600" /></div>
+                    <div className="bg-amber-100 h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <FileText className="h-8 w-8 text-amber-600" />
+                    </div>
                     <h3 className="font-bold text-lg mb-1">Status Pengajuan</h3>
-                    <p className="text-sm text-slate-500 mb-4">Anda telah mengajukan form {todayRecord.jenis_absen} hari ini.</p>
-                    <div className={`py-2 px-4 rounded-xl font-bold text-sm ${todayRecord.status === "Menunggu Validasi" ? "bg-amber-100 text-amber-700" : todayRecord.status === "Diizinkan" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}>
+                    <p className="text-sm text-slate-500 mb-4">
+                      Anda telah mengajukan form {todayRecord.jenis_absen} hari ini.
+                    </p>
+                    <div
+                      className={`py-2 px-4 rounded-xl font-bold text-sm ${
+                        todayRecord.status === "Menunggu Validasi"
+                          ? "bg-amber-100 text-amber-700"
+                          : todayRecord.status === "Diizinkan"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "bg-red-100 text-red-700"
+                      }`}
+                    >
                       Status: {todayRecord.status}
                     </div>
                   </div>
                 ) : (
                   <form onSubmit={handleAjukanIzin} className="space-y-4">
                     <div className="flex items-center gap-3 mb-6">
-                      <div className="bg-amber-100 p-2.5 rounded-xl"><FileText className="h-6 w-6 text-amber-600" /></div>
-                      <div><h2 className="font-bold text-lg text-slate-800">Form Pengajuan</h2><p className="text-xs text-slate-500">Izin tidak hadir / Sakit</p></div>
+                      <div className="bg-amber-100 p-2.5 rounded-xl">
+                        <FileText className="h-6 w-6 text-amber-600" />
+                      </div>
+                      <div>
+                        <h2 className="font-bold text-lg text-slate-800">
+                          Form Pengajuan
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Izin tidak hadir / Sakit
+                        </p>
+                      </div>
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Kategori</label>
-                      <select value={jenisIzin} onChange={(e) => setJenisIzin(e.target.value)} className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm bg-white">
+                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">
+                        Kategori
+                      </label>
+                      <select
+                        value={jenisIzin}
+                        onChange={(e) => setJenisIzin(e.target.value)}
+                        className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm bg-white"
+                      >
                         <option value="Sakit">Kondisi Sakit</option>
                         <option value="Izin">Izin Keperluan Lain</option>
                         <option value="Dinas Luar">Tugas Dinas Luar</option>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Alasan Lengkap</label>
-                      <textarea required value={keteranganIzin} onChange={(e) => setKeteranganIzin(e.target.value)} placeholder="Tuliskan alasan..." rows="3" className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm resize-none"></textarea>
+                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">
+                        Alasan Lengkap
+                      </label>
+                      <textarea
+                        required
+                        value={keteranganIzin}
+                        onChange={(e) => setKeteranganIzin(e.target.value)}
+                        placeholder="Tuliskan alasan..."
+                        rows="3"
+                        className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm resize-none"
+                      ></textarea>
                     </div>
-                    <button type="submit" disabled={isLocating} className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-md transition-all mt-2">
+                    <button
+                      type="submit"
+                      disabled={isLocating}
+                      className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-md transition-all mt-2"
+                    >
                       {isLocating ? "Memproses..." : "Kirim Pengajuan"}
                     </button>
                   </form>
                 )}
               </div>
+              )
             )}
           </>
         )}
@@ -1078,7 +1286,7 @@ const JadwalScreen = ({ user }) => {
         </div>
         <div>
           <h2 className="text-2xl font-bold text-slate-800 font-serif">Jadwal Mengajar Mingguan</h2>
-          <p className="text-sm text-slate-500 mt-1">Daftar lengkap sesi akademik Anda.</p>
+          <p className="text-sm text-slate-500 mt-1">Daftar lengkap sesi mengajar Anda.</p>
         </div>
       </div>
       
@@ -1089,7 +1297,7 @@ const JadwalScreen = ({ user }) => {
         </div>
       ) : jadwalList.length === 0 ? (
         <div className="py-12 text-center text-slate-500 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
-          <p className="font-medium text-slate-600">Belum ada jadwal akademik ditugaskan.</p>
+          <p className="font-medium text-slate-600">Belum ada jadwal mengajar yang ditugaskan.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -2798,7 +3006,7 @@ const KelolaAcara = () => {
 // --- KOMPONEN ADMIN: PENGATURAN SISTEM ---
 // ============================================================================
 const PengaturanSistem = () => {
-  const [batasWaktu, setBatasWaktu] = useState("06:50"); 
+  const [batasWaktu, setBatasWaktu] = useState("06:51"); 
   const [isSaving, setIsSaving] = useState(false);
   
   useEffect(() => { 
@@ -2872,6 +3080,7 @@ const App = () => {
   
   return (
     <div className="min-h-screen bg-slate-50/80 font-sans flex">
+      <UpdateModal/>
       <Sidebar 
         user={currentUser} 
         activeMenu={activeMenu} 

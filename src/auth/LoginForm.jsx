@@ -51,9 +51,9 @@ export default function LoginForm({
     <form onSubmit={handleLogin} className="space-y-5">
       <InputField 
         icon={User} 
-        label="NIP " 
+        label="username" 
         type="text" 
-        placeholder="Masukan NIP Anda" 
+        placeholder="Masukan Username Anda" 
         value={nip} 
         onChange={(e) => setNip(e.target.value)} 
       />

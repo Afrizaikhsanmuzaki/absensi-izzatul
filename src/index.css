@@ -1,3 +1,83 @@
 @tailwind base;
    @tailwind components;
    @tailwind utilities;
+
+   /* ============================================================================
+   --- ADAPTIVE CIRCADIAN DARK MODE ENGINE (18:00 - 06:00) ---
+   ============================================================================ */
+html.izzis-dark body {
+   background-color: #070d19 !important;
+   color: #e2e8f0;
+ }
+ 
+ /* Permukaan Kartu & Latar Utama */
+ html.izzis-dark .bg-white {
+   background-color: #0f172a !important;
+   color: #f1f5f9;
+ }
+ 
+ html.izzis-dark .bg-slate-50,
+ html.izzis-dark .bg-slate-50\/80,
+ html.izzis-dark .bg-slate-50\/70,
+ html.izzis-dark .bg-slate-50\/50 {
+   background-color: #090f1d !important;
+ }
+ 
+ html.izzis-dark .bg-slate-100,
+ html.izzis-dark .bg-slate-100\/80,
+ html.izzis-dark .bg-slate-200\/70 {
+   background-color: #1e293b !important;
+ }
+ 
+ /* Tipografi & Kontras Teks */
+ html.izzis-dark .text-slate-900,
+ html.izzis-dark .text-slate-800 {
+   color: #f8fafc !important;
+ }
+ 
+ html.izzis-dark .text-slate-700 {
+   color: #e2e8f0 !important;
+ }
+ 
+ html.izzis-dark .text-slate-600 {
+   color: #cbd5e1 !important;
+ }
+ 
+ html.izzis-dark .text-slate-500,
+ html.izzis-dark .text-slate-400 {
+   color: #94a3b8 !important;
+ }
+ 
+ /* Garis Batas (Border) Elegan */
+ html.izzis-dark .border-slate-100,
+ html.izzis-dark .border-slate-200,
+ html.izzis-dark .border-slate-200\/80,
+ html.izzis-dark .border-slate-200\/70,
+ html.izzis-dark .border-slate-200\/60,
+ html.izzis-dark .border-slate-300 {
+   border-color: #1e293b !important;
+ }
+ 
+ /* Input, Select, & Textarea */
+ html.izzis-dark input:not([type="checkbox"]):not([type="radio"]),
+ html.izzis-dark select,
+ html.izzis-dark textarea {
+   background-color: #0b1222 !important;
+   color: #f8fafc !important;
+   border-color: #334155 !important;
+   color-scheme: dark;
+ }
+ 
+ /* Hover Baris Tabel */
+ html.izzis-dark tbody tr:hover {
+   background-color: rgba(30, 41, 59, 0.55) !important;
+ }
+ 
+ /* Pelindung Cetak PDF: Tetap Light Mode saat di-print */
+ @media print {
+   html.izzis-dark body,
+   html.izzis-dark .bg-white {
+     background-color: #ffffff !important;
+     color: #1e293b !important;
+   }
+ }

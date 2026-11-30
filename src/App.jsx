@@ -18,6 +18,7 @@ import BulkAbsenModal from './components/BulkAbsenModal';
 import MonitoringBelumAbsen from './components/MonitoringBelumAbsen';
 import RekapTabelBulanan from './components/RekapTabelBulanan';
 import VerifyDocScreen from './components/VerifyDocScreen';
+import { ThemeEngine, ThemeSettingsCard } from './components/ThemeEngine';
 
 // ============================================================================
 // --- KONFIGURASI LOKASI SEKOLAH (Geofencing) ---
@@ -3064,6 +3065,8 @@ const PengaturanSistem = () => {
           </button>
         </form>
       </div>
+      {/* KARTU PENGATURAN AUTO DARK / LIGHT MODE */}
+      <ThemeSettingsCard />
     </div>
   );
 };
@@ -3104,6 +3107,7 @@ const App = () => {
   
   return (
     <div className="min-h-screen bg-slate-50/80 font-sans flex">
+      <ThemeEngine />
       <UpdateModal/>
       <FeedbackModal user={currentUser} />
       <Sidebar 

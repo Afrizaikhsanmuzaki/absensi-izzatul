@@ -271,6 +271,7 @@ const RekapTabelBulanan = () => {
   };
 
   // --- CETAK PDF RESMI DENGAN KOP SURAT LOGO & QR CODE VERIFIKASI ---
+  // --- CETAK PDF RESMI 1 HALAMAN A4 LANDSCAPE (ANTI-DUPLIKAT TOTAL & QR VERIFIKASI) ---
   const handlePrintPDF = () => {
     if (processedRows.length === 0) return;
     const printWindow = window.open("", "_blank");
@@ -290,16 +291,16 @@ const RekapTabelBulanan = () => {
     const tanggalTtd = `Karawang, ${String(now.getDate()).padStart(2, "0")} ${NAMA_BULAN_ID[now.getMonth()]} ${now.getFullYear()}`;
 
     const { docCode, verifyUrl } = buildVerificationUrl({
-        periode: selectedBulan,
-        guru: processedRows.length,
-        hadir: grandTotals.hadir,
-        izin: grandTotals.izin,
-        sakit: grandTotals.sakit,
-        alfa: grandTotals.alfa,
-        ts: now.getTime(),
-      });
-  
-      const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&color=064e3b&data=${encodeURIComponent(verifyUrl)}`;
+      periode: selectedBulan,
+      guru: processedRows.length,
+      hadir: grandTotals.hadir,
+      izin: grandTotals.izin,
+      sakit: grandTotals.sakit,
+      alfa: grandTotals.alfa,
+      ts: now.getTime(),
+    });
+
+    const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&color=064e3b&data=${encodeURIComponent(verifyUrl)}`;
 
     printWindow.document.write(`
       <!DOCTYPE html>
@@ -308,12 +309,17 @@ const RekapTabelBulanan = () => {
           <title>Rekapitulasi Absensi Guru - ${namaBulanLabel}</title>
           <style>
             * { box-sizing: border-box; }
-            @page { size: A4 landscape; margin: 11mm 12mm; }
-            body {
-              font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-              color: #1e293b;
+            @page {
+              size: A4 landscape;
+              size: 297mm 210mm;
+              margin: 8mm 10mm;
+            }
+            html, body {
+              width: 100%;
               margin: 0;
               padding: 0;
+              font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+              color: #1e293b;
               -webkit-print-color-adjust: exact;
               print-color-adjust: exact;
             }
@@ -323,79 +329,79 @@ const RekapTabelBulanan = () => {
               display: flex;
               align-items: center;
               justify-content: space-between;
-              border-bottom: 3px double #065f46;
-              padding-bottom: 12px;
-              margin-bottom: 14px;
-              gap: 16px;
+              border-bottom: 2.5px double #065f46;
+              padding-bottom: 8px;
+              margin-bottom: 10px;
+              gap: 14px;
             }
             .lh-left {
               display: flex;
               align-items: center;
-              gap: 14px;
+              gap: 12px;
             }
             .lh-logo {
-              width: 64px;
-              height: 64px;
+              width: 54px;
+              height: 54px;
               object-fit: contain;
-              border-radius: 12px;
-              padding: 4px;
+              border-radius: 10px;
+              padding: 3px;
               border: 1px solid #d1fae5;
               background: #ffffff;
             }
             .lh-title-group .yayasan {
-              font-size: 10px;
+              font-size: 9px;
               font-weight: 700;
-              letter-spacing: 1.5px;
+              letter-spacing: 1.4px;
               color: #059669;
               text-transform: uppercase;
-              margin: 0 0 2px 0;
+              margin: 0 0 1px 0;
             }
             .lh-title-group h1 {
-              font-size: 20px;
+              font-size: 18px;
               font-weight: 800;
               color: #064e3b;
               margin: 0;
               letter-spacing: 0.3px;
             }
             .lh-title-group .sub {
-              font-size: 11px;
+              font-size: 10px;
               color: #475569;
-              margin: 3px 0 0 0;
+              margin: 2px 0 0 0;
               font-weight: 500;
             }
             .lh-badge {
               text-align: right;
               background: #f0fdf4;
               border: 1px solid #bbf7d0;
-              padding: 8px 12px;
+              padding: 6px 10px;
               border-radius: 8px;
             }
             .lh-badge .badge-tag {
               display: inline-block;
               background: #065f46;
               color: #ffffff;
-              font-size: 9px;
+              font-size: 8.5px;
               font-weight: 700;
-              letter-spacing: 1px;
-              padding: 2px 8px;
+              letter-spacing: 0.8px;
+              padding: 2px 7px;
               border-radius: 4px;
               text-transform: uppercase;
-              margin-bottom: 4px;
+              margin-bottom: 3px;
             }
             .lh-badge .doc-code {
               font-family: monospace;
-              font-size: 11px;
+              font-size: 10px;
               font-weight: 700;
               color: #064e3b;
               margin: 0;
             }
             .lh-badge .print-time {
-              font-size: 9.5px;
+              font-size: 9px;
               color: #64748b;
-              margin: 2px 0 0 0;
+              margin: 1px 0 0 0;
             }
 
-            /* JUDUL & METADATA LAPORAN */
+            /* BANNER JUDUL & METADATA */
             .report-banner {
               display: flex;
               justify-content: space-between;
@@ -403,134 +409,140 @@ const RekapTabelBulanan = () => {
               background: #f8fafc;
               border: 1px solid #e2e8f0;
               border-left: 4px solid #059669;
-              padding: 9px 14px;
+              padding: 6px 12px;
               border-radius: 6px;
-              margin-bottom: 12px;
-              font-size: 11px;
+              margin-bottom: 9px;
+              font-size: 10.5px;
             }
             .report-banner .report-name {
-              font-size: 13px;
+              font-size: 12px;
               font-weight: 800;
               color: #0f172a;
               text-transform: uppercase;
-              letter-spacing: 0.4px;
+              letter-spacing: 0.3px;
             }
             .report-meta {
               display: flex;
-              gap: 18px;
+              gap: 16px;
               color: #334155;
             }
 
-            /* TABEL UTAMA */
+            /* TABEL PRESISI (TAMPIL 1 HALAMAN PENUH) */
             table {
               width: 100%;
               border-collapse: collapse;
-              font-size: 10.5px;
+              font-size: 9.8px;
             }
             th, td {
               border: 1px solid #cbd5e1;
-              padding: 6px 8px;
+              padding: 4px 7px;
               text-align: center;
+              line-height: 1.25;
             }
             th {
               background: #0f172a;
               color: #f8fafc;
               font-weight: 700;
               text-transform: uppercase;
-              font-size: 9.5px;
-              letter-spacing: 0.5px;
+              font-size: 9px;
+              letter-spacing: 0.4px;
+              padding: 6px 7px;
             }
             td.left, th.left { text-align: left; }
-            tr:nth-child(even) { background: #f8fafc; }
+            tbody tr:nth-child(even) { background: #f8fafc; }
             tr { page-break-inside: avoid; }
-            tfoot td {
-              background: #ecfdf5;
+
+            /* BARIS TOTAL TUNGGAL DI AKHIR TBODY (TIDAK MENGULANG TIAP HALAMAN) */
+            tr.grand-total-row td {
+              background: #ecfdf5 !important;
               font-weight: 800;
               color: #064e3b;
               border-top: 2px solid #059669;
-              font-size: 11px;
+              border-bottom: 2px solid #059669;
+              padding: 6px 7px;
+              font-size: 10.2px;
             }
 
             /* FOOTER AUTENTIKASI QR CODE & PENGESAHAN */
             .auth-footer {
-              margin-top: 16px;
+              margin-top: 12px;
               display: flex;
               justify-content: space-between;
               align-items: stretch;
-              gap: 20px;
+              gap: 16px;
               page-break-inside: avoid;
             }
             .qr-box {
               display: flex;
               align-items: center;
-              gap: 12px;
+              gap: 10px;
               background: #f8fafc;
               border: 1px solid #cbd5e1;
-              border-radius: 10px;
-              padding: 10px 14px;
-              max-width: 62%;
+              border-radius: 8px;
+              padding: 8px 12px;
+              max-width: 64%;
             }
             .qr-img {
-              width: 74px;
-              height: 74px;
+              width: 62px;
+              height: 62px;
               border: 1px solid #e2e8f0;
               border-radius: 6px;
               background: #ffffff;
-              padding: 3px;
+              padding: 2px;
               flex-shrink: 0;
             }
             .qr-info h4 {
-              margin: 0 0 3px 0;
-              font-size: 10.5px;
+              margin: 0 0 2px 0;
+              font-size: 9.8px;
               font-weight: 800;
               color: #064e3b;
               text-transform: uppercase;
-              letter-spacing: 0.4px;
+              letter-spacing: 0.3px;
             }
             .qr-info p {
-              margin: 0 0 4px 0;
-              font-size: 9.5px;
+              margin: 0 0 3px 0;
+              font-size: 9px;
               color: #475569;
-              line-height: 1.4;
+              line-height: 1.35;
             }
             .qr-info .hash-pill {
               display: inline-block;
               font-family: monospace;
-              font-size: 9.5px;
+              font-size: 9px;
               font-weight: 700;
               color: #0f172a;
               background: #e2e8f0;
-              padding: 2px 7px;
+              padding: 1.5px 6px;
               border-radius: 4px;
             }
             .sign-box {
               text-align: center;
-              min-width: 220px;
+              min-width: 210px;
               display: flex;
               flex-direction: column;
               justify-content: space-between;
-              padding: 4px 10px;
-              font-size: 10.5px;
+              padding: 2px 8px;
+              font-size: 9.8px;
             }
             .sign-box .sign-role {
               font-weight: 700;
               color: #1e293b;
-              margin-top: 2px;
+              margin-top: 1px;
             }
             .sign-box .digital-stamp {
-              margin: 12px auto 8px auto;
+              margin: 8px auto 6px auto;
               border: 1.5px dashed #10b981;
               color: #059669;
-              font-size: 8.5px;
+              font-size: 8px;
               font-weight: 800;
-              letter-spacing: 0.8px;
-              padding: 4px 10px;
+              letter-spacing: 0.7px;
+              padding: 3px 9px;
               border-radius: 4px;
               text-transform: uppercase;
             }
             .sign-box .sign-line {
               border-top: 1px solid #475569;
-              padding-top: 3px;
+              padding-top: 2px;
               font-weight: 700;
               color: #0f172a;
             }
@@ -573,7 +585,7 @@ const RekapTabelBulanan = () => {
           <table>
             <thead>
               <tr>
-                <th style="width: 34px;">No</th>
+                <th style="width: 30px;">No</th>
                 <th class="left">Nama Lengkap Guru</th>
                 <th>NIP</th>
                 <th>Hadir</th>
@@ -602,10 +614,8 @@ const RekapTabelBulanan = () => {
               `
                 )
                 .join("")}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colspan="3" class="left">TOTAL AKUMULASI KESELURUHAN</td>
+              <tr class="grand-total-row">
+                <td colspan="3" class="left">TOTAL AKUMULASI KESELURUHAN (${processedRows.length} GURU)</td>
                 <td>${grandTotals.hadir}</td>
                 <td>${grandTotals.izin}</td>
                 <td>${grandTotals.sakit}</td>
@@ -613,7 +623,7 @@ const RekapTabelBulanan = () => {
                 <td>${grandTotals.totalTercatat}</td>
                 <td>-</td>
               </tr>
-            </tfoot>
+            </tbody>
           </table>
 
           <!-- FOOTER QR CODE VERIFIKASI & PENGESAHAN -->
@@ -678,7 +688,6 @@ const RekapTabelBulanan = () => {
                 }
               });
 
-              // Pengaman maksimal 1.5 detik jika jaringan lambat memuat QR
               setTimeout(triggerPrint, 1500);
             })();
           </script>

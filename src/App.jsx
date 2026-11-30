@@ -1,4 +1,4 @@
-import React, { useState, useEffect, memo } from "react";
+import React, { useState, useEffect, useMemo ,  memo } from "react";
 import { Turnstile } from '@marsidev/react-turnstile';
 import {
   Activity, RefreshCw, Calendar, Clock, User, Lock, ShieldCheck,
@@ -6,14 +6,18 @@ import {
   Users, UserCheck, Eye, EyeOff, LayoutDashboard, BookOpen,
   ClipboardCheck, Clock4, ChevronRight, ChevronLeft, GraduationCap, ArrowRight,
   Plus, Search, Edit2, Trash2, Save, Download, Settings, LogIn,
-  LogOut as LogOutIcon, Info, Filter, MoreHorizontal, CheckSquare, XCircle, Check, Printer, BarChart3, Ticket,
+  LogOut as LogOutIcon, Info, Filter, MoreHorizontal, CheckSquare, XCircle, Check, Printer, BarChart3, Ticket, UserX, Table, 
 } from "lucide-react";
 
 import { supabase } from './lib/supabase.js';
 import RunningText from './auth/RunningText';
 import LoginForm from './auth/LoginForm';
 import UpdateModal from './components/UpdateModal';
-
+import FeedbackModal from './components/FeedbackModal';
+import BulkAbsenModal from './components/BulkAbsenModal';
+import MonitoringBelumAbsen from './components/MonitoringBelumAbsen';
+import RekapTabelBulanan from './components/RekapTabelBulanan';
+import VerifyDocScreen from './components/VerifyDocScreen';
 
 // ============================================================================
 // --- KONFIGURASI LOKASI SEKOLAH (Geofencing) ---
@@ -341,6 +345,8 @@ const menus = user?.is_admin
     { id: "jadwaladmin", label: "Kelola Jadwal", icon: Calendar },
     { id: "perizinan", label: "Kelola Perizinan", icon: CheckSquare },
     { id: "rekap", label: "Rekap Absensi", icon: ClipboardCheck },
+    { id: "tabel_rekap", label: "Tabel Rekap Guru", icon: Table },
+    { id: "belum_absen", label: "Belum Absen Bulanan", icon: UserX },
     { id: "pengaturan", label: "Pengaturan Sistem", icon: Settings },
   ]
 : [
@@ -994,7 +1000,7 @@ const AbsenScreen = ({ user }) => {
               Memeriksa Agenda Hari Ini...
             </p>
             <p className="text-xs text-slate-500">
-              Menngecek jadwal presensi reguler & acara
+              Mengecek jadwal presensi reguler & acara
             </p>
           </div>
         </div>
@@ -1988,6 +1994,8 @@ const KelolaPerizinan = () => {
           
           {/* TOMBOL CETAK */}
           <div className="flex gap-2 w-full sm:w-auto">
+          
+
             <button onClick={handleDownloadCSV} className="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-all">
               <Download className="h-4 w-4" /> CSV
             </button>
@@ -2506,17 +2514,19 @@ const RekapAbsensi = () => {
   const [selectedBulan, setSelectedBulan] = useState(currentMonthValue);
   const [selectedGuru, setSelectedGuru] = useState(null);
 
+  // <--- BARU: Fungsi fetchData dipisah agar bisa dipanggil otomatis setelah Input Massal
+  const fetchData = async () => {
+    setIsLoading(true);
+    try {
+      const { data: dbGuru } = await supabase.from("pegawai").select("username, name").eq("role", "Guru");
+      setGuruList(dbGuru || []);
+      const { data: dbAbsen } = await supabase.from("absensi").select("*");
+      setAbsensiList(dbAbsen || []);
+    } catch (err) {}
+    setIsLoading(false);
+  };
+
   useEffect(() => {
-    const fetchData = async () => {
-      setIsLoading(true);
-      try {
-        const { data: dbGuru } = await supabase.from("pegawai").select("username, name").eq("role", "Guru");
-        setGuruList(dbGuru || []);
-        const { data: dbAbsen } = await supabase.from("absensi").select("*");
-        setAbsensiList(dbAbsen || []);
-      } catch (err) {}
-      setIsLoading(false);
-    };
     fetchData();
   }, []);
 
@@ -2631,9 +2641,14 @@ const RekapAbsensi = () => {
           <h2 className="text-2xl font-bold text-slate-800 font-serif">Rekapitulasi Absensi</h2>
           <p className="text-sm text-slate-500 mt-1">Pantau & Ekspor performa kehadiran per entitas Guru.</p>
         </div>
-        <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm flex items-center hover:border-emerald-300 transition-colors">
-          <div className="px-3 text-emerald-600"><Filter className="h-5 w-5" /></div>
-          <input type="month" value={selectedBulan} onChange={(e) => setSelectedBulan(e.target.value)} className="bg-transparent border-none text-sm font-bold text-slate-700 focus:ring-0 outline-none pr-3 cursor-pointer" />
+
+        {/* <--- BARU: Tombol Input Absensi Massal terpasang di sebelah Filter Bulan */}
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+          <BulkAbsenModal onSuccess={fetchData} />
+          <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm flex items-center hover:border-emerald-300 transition-colors flex-1 sm:flex-none">
+            <div className="px-3 text-emerald-600"><Filter className="h-5 w-5" /></div>
+            <input type="month" value={selectedBulan} onChange={(e) => setSelectedBulan(e.target.value)} className="bg-transparent border-none text-sm font-bold text-slate-700 focus:ring-0 outline-none pr-3 cursor-pointer w-full" />
+          </div>
         </div>
       </div>
       
@@ -3066,6 +3081,8 @@ const AdminDashboard = ({ activeMenu }) => {
       {activeMenu === "jadwaladmin" && <KelolaJadwal />}
       {activeMenu === "perizinan" && <KelolaPerizinan />}
       {activeMenu === "rekap" && <RekapAbsensi />}
+      {activeMenu === "tabel_rekap" && <RekapTabelBulanan />}
+      {activeMenu === "belum_absen" && <MonitoringBelumAbsen />}
       {activeMenu === "pengaturan" && <PengaturanSistem />}
     </div>
   );
@@ -3075,12 +3092,20 @@ const App = () => {
   const [currentUser, setCurrentUser] = useState(null);
   const [activeMenu, setActiveMenu] = useState("");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  // Jika dibuka dari hasil scan QR Code dokumen resmi (?verify=...)
+  const isVerifyMode =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("verify");
+
+  if (isVerifyMode) return <VerifyDocScreen />;
   
   if (!currentUser) return <LoginScreen onLoginSuccess={(u) => { setCurrentUser(u); setActiveMenu("dashboard"); }} />;
   
   return (
     <div className="min-h-screen bg-slate-50/80 font-sans flex">
       <UpdateModal/>
+      <FeedbackModal user={currentUser} />
       <Sidebar 
         user={currentUser} 
         activeMenu={activeMenu} 

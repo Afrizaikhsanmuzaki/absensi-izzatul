@@ -19,6 +19,7 @@ import MonitoringBelumAbsen from './components/MonitoringBelumAbsen';
 import RekapTabelBulanan from './components/RekapTabelBulanan';
 import VerifyDocScreen from './components/VerifyDocScreen';
 import { ThemeEngine, ThemeSettingsCard } from './components/ThemeEngine';
+import { WeekendLockCard, isWeekendDayWIB } from './components/WeekendLockCard';
 
 // ============================================================================
 // --- KONFIGURASI LOKASI SEKOLAH (Geofencing) ---
@@ -749,6 +750,7 @@ const AbsenScreen = ({ user }) => {
 
   // --- STATE DETEKSI ACARA OTOMATIS ---
   const [acaraHariIni, setAcaraHariIni] = useState(null);
+  const [isWeekendLockedSetting, setIsWeekendLockedSetting] = useState(true);
   const [isCheckingAcara, setIsCheckingAcara] = useState(true);
 
   const fetchTodayRecord = async () => {
@@ -794,6 +796,12 @@ const AbsenScreen = ({ user }) => {
             .select("*")
             .eq("tanggal", tanggalStr)
             .maybeSingle(),
+
+            supabase
+            .from("pengaturan")
+            .select("lock_weekend")
+            .eq("id", 1)
+            .maybeSingle(),
             // Minimum display duration 900ms agar tulisan terbaca tanpa memperlambat jaringan lambat
           new Promise((resolve) => setTimeout(resolve, 2000)),
         ]);
@@ -809,6 +817,12 @@ const AbsenScreen = ({ user }) => {
         } else {
           setAcaraHariIni(null);
         }
+
+        if (!resConfig.error && resConfig.data && typeof resConfig.data.lock_weekend === "boolean") {
+          setIsWeekendLockedSetting(resConfig.data.lock_weekend);
+        } else {
+          setIsWeekendLockedSetting(true);
+        }
       } catch (err) {
         console.error("Error checking initial status:", err);
       } finally {
@@ -820,9 +834,14 @@ const AbsenScreen = ({ user }) => {
   }, [user?.username]);
 
   const handleAbsenGPS = async (mode) => {
+      if (isWeekendLockedSetting && isWeekendDayWIB()) {
+        setErrorMsg("Presensi dikunci pada hari Sabtu & Minggu oleh Admin.");
+        return;
+      }
     setIsLocating(true);
     setErrorMsg("");
     setSuccessMsg("");
+
 
     if (!navigator.geolocation) {
       setErrorMsg("Browser Anda tidak mendukung GPS.");
@@ -986,6 +1005,7 @@ const AbsenScreen = ({ user }) => {
   const sudahAbsenAcara = Boolean(
     todayRecord && todayRecord.jenis_absen?.includes("Acara")
   );
+  const isWeekendBlocked = Boolean(isWeekendLockedSetting && isWeekendDayWIB());
 
   return (
     <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in duration-500 max-w-2xl mx-auto relative">
@@ -1083,7 +1103,33 @@ const AbsenScreen = ({ user }) => {
         )}
 
         {/* TAB MASUK & PULANG: TERKUNCI OTOMATIS JIKA HARI INI ADA ACARA */}
-        {(activeTab === "masuk" || activeTab === "pulang") && isAcaraAktif ? (
+        {/* PENGUNCIAN PENUH AKHIR PEKAN (SABTU & MINGGU) */}
+        {isWeekendBlocked ? (
+          <div className="animate-in zoom-in-95 duration-300 py-8">
+            <div className="inline-flex items-center justify-center w-20 h-20 bg-rose-50 rounded-full mb-5 border-2 border-rose-100 shadow-inner relative">
+              <Calendar className="h-8 w-8 text-rose-600" />
+              <div className="absolute -bottom-1 -right-1 bg-rose-600 text-white p-1.5 rounded-full border-2 border-white shadow-sm">
+                <Lock className="h-3 w-3" />
+              </div>
+            </div>
+            <span className="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold uppercase tracking-widest mb-2">
+              Hari Libur Akhir Pekan
+            </span>
+            <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">
+              Modul Presensi Terkunci
+            </h2>
+            <div className="bg-rose-50/80 border border-rose-100 rounded-2xl p-5 mt-4 max-w-md mx-auto text-left flex items-start gap-3 shadow-sm">
+              <Info className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+              <p className="text-sm text-rose-900 leading-relaxed font-medium">
+                Sistem presensi reguler maupun perizinan dinonaktifkan secara otomatis pada hari{" "}
+                <strong className="border-b border-rose-300">Sabtu dan Minggu</strong>.
+                <span className="text-xs text-rose-700 block mt-2 leading-relaxed">
+                  Apabila terdapat kegiatan sekolah khusus pada akhir pekan ini, silakan hubungi <b>Admin Sekolah</b> untuk membuka kunci presensi sementara.
+                </span>
+              </p>
+            </div>
+          </div>
+        ) : (activeTab === "masuk" || activeTab === "pulang") && isAcaraAktif ? (
           <div className="animate-in zoom-in-95 duration-300 py-6">
             <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-50 rounded-full mb-5 border-2 border-indigo-100 shadow-inner relative">
               <Ticket className="h-8 w-8 text-indigo-600" />
@@ -3048,25 +3094,40 @@ const PengaturanSistem = () => {
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex items-center gap-3 mb-6">
         <div className="bg-slate-800 text-white p-3 rounded-2xl shadow-md"><Settings className="h-6 w-6" /></div>
-        <div><h2 className="text-2xl font-bold font-serif text-slate-800">Pengaturan Sistem</h2><p className="text-sm text-slate-500 mt-1">Konfigurasi batas waktu absensi masuk reguler sekolah.</p></div>
+        <div>
+          <h2 className="text-2xl font-bold font-serif text-slate-800">Pengaturan Sistem</h2>
+          <p className="text-sm text-slate-500 mt-1">Konfigurasi batas waktu absensi, tema otomatis, dan proteksi akhir pekan.</p>
+        </div>
       </div>
-      <div className="bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-sm max-w-xl">
-        <form onSubmit={handleSave} className="space-y-6">
-          <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Batas Jam Terlambat Absen Masuk</label>
-            <input type="time" value={batasWaktu} onChange={(e) => setBatasWaktu(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-lg font-bold focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none" required />
+
+      {/* GRID 2 KOLOM: Kiri (Batas Jam & Tema) | Kanan Atas (Kunci Sabtu & Minggu) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div className="space-y-6">
+          <div className="bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-sm w-full">
+            <form onSubmit={handleSave} className="space-y-6">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Batas Jam Terlambat Absen Masuk</label>
+                <input type="time" value={batasWaktu} onChange={(e) => setBatasWaktu(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-lg font-bold focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none" required />
+              </div>
+              <div className="p-4 bg-amber-50 rounded-xl flex gap-3 text-amber-700 text-sm border border-amber-200">
+                <AlertTriangle className="h-5 w-5 flex-shrink-0" />
+                <p>Perhatian: Jam batas ini otomatis berlaku untuk semua guru pada mode absensi harian (non-acara).</p>
+              </div>
+              <button type="submit" disabled={isSaving} className="w-full bg-emerald-600 hover:bg-emerald-700 transition-colors text-white px-6 py-3.5 rounded-xl font-bold flex items-center justify-center gap-2">
+                {isSaving ? <RefreshCw className="h-5 w-5 animate-spin" /> : "Simpan Pengaturan"}
+              </button>
+            </form>
           </div>
-          <div className="p-4 bg-amber-50 rounded-xl flex gap-3 text-amber-700 text-sm border border-amber-200">
-            <AlertTriangle className="h-5 w-5 flex-shrink-0" />
-            <p>Perhatian: Jam batas ini otomatis berlaku untuk semua guru pada mode absensi harian (non-acara).</p>
-          </div>
-          <button type="submit" disabled={isSaving} className="w-full bg-emerald-600 hover:bg-emerald-700 transition-colors text-white px-6 py-3.5 rounded-xl font-bold flex items-center justify-center gap-2">
-            {isSaving ? <RefreshCw className="h-5 w-5 animate-spin" /> : "Simpan Pengaturan"}
-          </button>
-        </form>
+
+          {/* KARTU PENGATURAN AUTO DARK / LIGHT MODE */}
+          <ThemeSettingsCard />
+        </div>
+
+        {/* KOLOM KANAN ATAS: KARTU PENGUNCIAN ABSENSI SABTU & MINGGU */}
+        <div className="space-y-6">
+          <WeekendLockCard />
+        </div>
       </div>
-      {/* KARTU PENGATURAN AUTO DARK / LIGHT MODE */}
-      <ThemeSettingsCard />
     </div>
   );
 };

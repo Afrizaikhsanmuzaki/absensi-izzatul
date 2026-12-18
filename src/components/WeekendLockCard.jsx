@@ -43,15 +43,17 @@ export const WeekendLockCard = () => {
     setSavedNotice(false);
 
     try {
-      await supabase
+      const { error } = await supabase
         .from("pengaturan")
         .upsert([{ id: 1, lock_weekend: nextValue }]);
+
+      if (error) throw error;
 
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2500);
     } catch (err) {
       console.error("Gagal menyimpan pengaturan kunci akhir pekan:", err);
-      // Kembalikan state jika gagal
+      alert("Gagal menyimpan! Pastikan Anda masih login sebagai Admin (jangan login akun Guru di tab lain browser yang sama).");
       setIsLocked(!nextValue);
     } finally {
       setIsSaving(false);

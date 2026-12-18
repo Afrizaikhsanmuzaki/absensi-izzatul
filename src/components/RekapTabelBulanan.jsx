@@ -593,7 +593,7 @@ const RekapTabelBulanan = () => {
                 <th>Sakit</th>
                 <th>Alfa</th>
                 <th>Total Tercatat</th>
-                <th>Kepatuhan</th>
+                <th>Presentase Kehadiran</th>
               </tr>
             </thead>
             <tbody>
@@ -876,7 +876,7 @@ const RekapTabelBulanan = () => {
                 <th className="py-4 px-5 font-bold text-center">
                   Total Tercatat
                 </th>
-                <th className="py-4 px-5 font-bold text-right">Kepatuhan</th>
+                <th className="py-4 px-5 font-bold text-right">Prensentase Kehadiran</th>
               </tr>
             </thead>
 

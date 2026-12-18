@@ -6,7 +6,7 @@ import {
   Users, UserCheck, Eye, EyeOff, LayoutDashboard, BookOpen,
   ClipboardCheck, Clock4, ChevronRight, ChevronLeft, GraduationCap, ArrowRight,
   Plus, Search, Edit2, Trash2, Save, Download, Settings, LogIn,
-  LogOut as LogOutIcon, Info, Filter, MoreHorizontal, CheckSquare, XCircle, Check, Printer, BarChart3, Ticket, UserX, Table, 
+  LogOut as LogOutIcon, Info, Filter, MoreHorizontal, CheckSquare, XCircle, Check, Printer, BarChart3, Ticket, UserX, Table,  
 } from "lucide-react";
 
 import { supabase } from './lib/supabase.js';
@@ -253,22 +253,23 @@ const LoginScreen = ({ onLoginSuccess }) => {
     }
 
     try {
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: `${nip}@izzatulislam.com`,
+        password: password,
+      });
+
+      if (authError) throw new Error("NIP atau Kata Sandi salah, atau Akun belum aktif.");
+
       const { data: pegawai, error: pegError } = await supabase
         .from("pegawai")
         .select("*")
         .eq("username", nip)
         .single();
-        
-      if (pegError || !pegawai) throw new Error("NIP tidak terdaftar dalam sistem.");
 
-      const { error: authError } = await supabase.auth.signInWithPassword({ 
-        email: `${nip}@izzatulislam.com`, 
-        password: password 
-      });
-      
-      if (authError) throw new Error("Kata Sandi salah atau Akun belum aktif.");
+      if (pegError || !pegawai) throw new Error("Data profil pegawai tidak ditemukan.");
 
       onLoginSuccess(pegawai);
+    
     } catch (error) {
       setErrorMsg(`Login Gagal! ${error.message}`);
       // generateCaptcha() dihapus dari sini
@@ -487,6 +488,13 @@ const PresensiAcara = ({ user }) => {
   // LOGIKA BARU: Mode "masuk" (Insert) & Mode "pulang" (Update)
   const eksekusiAbsenAcara = async (jarakMeter = 0, isBypass = false, mode = "masuk") => {
     const waktuStr = getCurrentTimeString();
+    const escapeHtml = (str) =>
+  String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
     const tglStr = getTodayDateString();
     const dataAbsenSaatIni = cekDataAbsen(selectedAcara);
     
@@ -783,7 +791,7 @@ const AbsenScreen = ({ user }) => {
       setIsCheckingAcara(true);
       try {
         const tanggalStr = getTodayDateString();
-        const [resAbsen, resAcara] = await Promise.all([
+        const [resAbsen, resAcara, resConfig] = await Promise.all([
           supabase
             .from("absensi")
             .select("*")
@@ -1028,65 +1036,68 @@ const AbsenScreen = ({ user }) => {
       )}
 
       {/* TAB NAVIGASI */}
-      <div className="flex border-b border-slate-100 bg-slate-50 overflow-x-auto hide-scrollbar">
-        <button
-          onClick={() => {
-            setActiveTab("masuk");
-            setErrorMsg("");
-            setSuccessMsg("");
-          }}
-          className={`flex-1 py-4 px-6 text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-colors border-b-2 ${
-            activeTab === "masuk"
-              ? "border-emerald-500 text-emerald-700 bg-white"
-              : "border-transparent text-slate-500"
-          }`}
-        >
-          {isAcaraAktif ? (
-            <Lock className="h-4 w-4 text-indigo-500" />
-          ) : (
-            <LogIn className="h-4 w-4" />
-          )}{" "}
-          Absen Masuk
-        </button>
-        <button
-          onClick={() => {
-            setActiveTab("pulang");
-            setErrorMsg("");
-            setSuccessMsg("");
-          }}
-          className={`flex-1 py-4 px-6 text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-colors border-b-2 ${
-            activeTab === "pulang"
-              ? "border-indigo-500 text-indigo-700 bg-white"
-              : "border-transparent text-slate-500"
-          }`}
-        >
-          {isAcaraAktif ? (
-            <Lock className="h-4 w-4 text-indigo-500" />
-          ) : (
-            <LogOutIcon className="h-4 w-4" />
-          )}{" "}
-          Absen Pulang
-        </button>
-        <button
-          onClick={() => {
-            setActiveTab("izin");
-            setErrorMsg("");
-            setSuccessMsg("");
-          }}
-          className={`flex-1 py-4 px-6 text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-colors border-b-2 ${
-            activeTab === "izin"
-              ? "border-amber-500 text-amber-700 bg-white"
-              : "border-transparent text-slate-500"
-          }`}
-        >
-          {sudahAbsenAcara ? (
-            <Lock className="h-4 w-4 text-indigo-500" />
-          ) : (
-            <FileText className="h-4 w-4" />
-          )}{" "}
-          Izin / Sakit
-        </button>
-      </div>
+{/* HEADER TAB PRESENSI (DENGAN INDIKATOR GEMBOK SAAT AKHIR PEKAN) */}
+<div className="flex border-b border-slate-100 bg-slate-50/50">
+          <button
+            type="button"
+            disabled={isWeekendBlocked}
+            onClick={() => setActiveTab("masuk")}
+            className={`flex-1 py-4 px-2 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all border-b-2 ${
+              isWeekendBlocked
+                ? "text-slate-400 border-transparent cursor-not-allowed bg-slate-50/80"
+                : activeTab === "masuk"
+                ? "text-emerald-700 border-emerald-600 bg-white"
+                : "text-slate-500 border-transparent hover:text-slate-700"
+            }`}
+          >
+            {isWeekendBlocked ? (
+              <Lock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+            ) : (
+              <LogIn className="h-4 w-4 shrink-0" />
+            )}
+            <span>Absen Masuk</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isWeekendBlocked}
+            onClick={() => setActiveTab("pulang")}
+            className={`flex-1 py-4 px-2 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all border-b-2 ${
+              isWeekendBlocked
+                ? "text-slate-400 border-transparent cursor-not-allowed bg-slate-50/80"
+                : activeTab === "pulang"
+                ? "text-emerald-700 border-emerald-600 bg-white"
+                : "text-slate-500 border-transparent hover:text-slate-700"
+            }`}
+          >
+            {isWeekendBlocked ? (
+              <Lock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+            ) : (
+              <LogOut className="h-4 w-4 shrink-0" />
+            )}
+            <span>Absen Pulang</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isWeekendBlocked}
+            onClick={() => setActiveTab("izin")}
+            className={`flex-1 py-4 px-2 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all border-b-2 ${
+              isWeekendBlocked
+                ? "text-slate-400 border-transparent cursor-not-allowed bg-slate-50/80"
+                : activeTab === "izin"
+                ? "text-emerald-700 border-emerald-600 bg-white"
+                : "text-slate-500 border-transparent hover:text-slate-700"
+            }`}
+          >
+            {isWeekendBlocked ? (
+              <Lock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+            ) : (
+              <FileText className="h-4 w-4 shrink-0" />
+            )}
+            <span>Izin / Sakit</span>
+          </button>
+        </div>
 
       <div className="p-6 md:p-8 text-center relative overflow-hidden">
         {errorMsg && (
@@ -1105,7 +1116,7 @@ const AbsenScreen = ({ user }) => {
         {/* TAB MASUK & PULANG: TERKUNCI OTOMATIS JIKA HARI INI ADA ACARA */}
         {/* PENGUNCIAN PENUH AKHIR PEKAN (SABTU & MINGGU) */}
         {isWeekendBlocked ? (
-          <div className="animate-in zoom-in-95 duration-300 py-8">
+          <div className="animate-in zoom-in-95 duration-300 py-8 flex flex-col items-center">
             <div className="inline-flex items-center justify-center w-20 h-20 bg-rose-50 rounded-full mb-5 border-2 border-rose-100 shadow-inner relative">
               <Calendar className="h-8 w-8 text-rose-600" />
               <div className="absolute -bottom-1 -right-1 bg-rose-600 text-white p-1.5 rounded-full border-2 border-white shadow-sm">

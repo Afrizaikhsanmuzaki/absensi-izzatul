@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo ,  memo } from "react";
+import React, { useState, useEffect, useMemo, memo, lazy, } from "react";
 import { Turnstile } from '@marsidev/react-turnstile';
 import {
   Activity, RefreshCw, Calendar, Clock, User, Lock, ShieldCheck,
@@ -12,12 +12,12 @@ import {
 import { supabase } from './lib/supabase.js';
 import RunningText from './auth/RunningText';
 import LoginForm from './auth/LoginForm';
-import UpdateModal from './components/UpdateModal';
-import FeedbackModal from './components/FeedbackModal';
-import BulkAbsenModal from './components/BulkAbsenModal';
-import MonitoringBelumAbsen from './components/MonitoringBelumAbsen';
-import RekapTabelBulanan from './components/RekapTabelBulanan';
-import VerifyDocScreen from './components/VerifyDocScreen';
+const UpdateModal = lazy(() => import('./components/UpdateModal'));
+const FeedbackModal = lazy(() => import('./components/FeedbackModal'));
+const BulkAbsenModal = lazy(() => import('./components/BulkAbsenModal'));
+const MonitoringBelumAbsen = lazy(() => import('./components/MonitoringBelumAbsen'));
+const RekapTabelBulanan = lazy(() => import('./components/RekapTabelBulanan'));
+const VerifyDocScreen = lazy(() => import('./components/VerifyDocScreen'));
 import { ThemeEngine, ThemeSettingsCard } from './components/ThemeEngine';
 import { WeekendLockCard, isWeekendDayWIB } from './components/WeekendLockCard';
 import { HolidayManagerCard, getTodayIsoWIB } from './components/HolidayManagerCard';

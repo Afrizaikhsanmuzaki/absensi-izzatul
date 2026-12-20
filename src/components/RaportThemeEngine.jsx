@@ -23,7 +23,7 @@ const RAPORT_SCHEDULE = [
     headline: "Hari Pembagian Raport Kelas 1",
   },
   {
-    date: "2026-12-21",
+    date: "2026-12-22",
     semesterLabel: "Semester Ganjil 2026/2027",
     headline: "Hari Pembagian Raport Kelas 2&3",
   },

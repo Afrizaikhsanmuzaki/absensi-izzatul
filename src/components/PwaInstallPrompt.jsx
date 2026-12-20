@@ -96,7 +96,7 @@ export default function PwaInstallPrompt() {
 
           <div className="min-w-0 flex-1">
             <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug">
-              Pasang Absen Izzatul di HP
+              Pasang Absensi Izzatul Islam di HP
             </h4>
 
             {showIosGuide ? (

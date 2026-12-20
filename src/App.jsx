@@ -20,6 +20,7 @@ import RekapTabelBulanan from './components/RekapTabelBulanan';
 import VerifyDocScreen from './components/VerifyDocScreen';
 import { ThemeEngine, ThemeSettingsCard } from './components/ThemeEngine';
 import { WeekendLockCard, isWeekendDayWIB } from './components/WeekendLockCard';
+import { HolidayManagerCard, getTodayIsoWIB } from './components/HolidayManagerCard';
 
 // ============================================================================
 // --- KONFIGURASI LOKASI SEKOLAH (Geofencing) ---
@@ -759,6 +760,7 @@ const AbsenScreen = ({ user }) => {
   // --- STATE DETEKSI ACARA OTOMATIS ---
   const [acaraHariIni, setAcaraHariIni] = useState(null);
   const [isWeekendLockedSetting, setIsWeekendLockedSetting] = useState(true);
+  const [liburHariIni, setLiburHariIni] = useState(null);
   const [isCheckingAcara, setIsCheckingAcara] = useState(true);
 
   const fetchTodayRecord = async () => {
@@ -804,11 +806,15 @@ const AbsenScreen = ({ user }) => {
             .select("*")
             .eq("tanggal", tanggalStr)
             .maybeSingle(),
-
             supabase
             .from("pengaturan")
             .select("lock_weekend")
             .eq("id", 1)
+            .maybeSingle(),
+            supabase
+            .from("hari_libur")
+            .select("*")
+            .eq("tanggal", todayIso)
             .maybeSingle(),
             // Minimum display duration 900ms agar tulisan terbaca tanpa memperlambat jaringan lambat
           new Promise((resolve) => setTimeout(resolve, 2000)),
@@ -830,6 +836,11 @@ const AbsenScreen = ({ user }) => {
           setIsWeekendLockedSetting(resConfig.data.lock_weekend);
         } else {
           setIsWeekendLockedSetting(true);
+        }
+        if (!resLibur.error && resLibur.data) {
+          setLiburHariIni(resLibur.data);
+        } else {
+          setLiburHariIni(null);
         }
       } catch (err) {
         console.error("Error checking initial status:", err);
@@ -1014,6 +1025,8 @@ const AbsenScreen = ({ user }) => {
     todayRecord && todayRecord.jenis_absen?.includes("Acara")
   );
   const isWeekendBlocked = Boolean(isWeekendLockedSetting && isWeekendDayWIB());
+  const isHolidayBlocked = Boolean(liburHariIni && liburHariIni.kunci_absensi);
+  const isAccessBlocked = isWeekendBlocked || isHolidayBlocked;
 
   return (
     <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in duration-500 max-w-2xl mx-auto relative">
@@ -1040,17 +1053,17 @@ const AbsenScreen = ({ user }) => {
 <div className="flex border-b border-slate-100 bg-slate-50/50">
           <button
             type="button"
-            disabled={isWeekendBlocked}
+            disabled={isAccessBlocked}
             onClick={() => setActiveTab("masuk")}
             className={`flex-1 py-4 px-2 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all border-b-2 ${
-              isWeekendBlocked
+              isAccessBlocked
                 ? "text-slate-400 border-transparent cursor-not-allowed bg-slate-50/80"
                 : activeTab === "masuk"
                 ? "text-emerald-700 border-emerald-600 bg-white"
                 : "text-slate-500 border-transparent hover:text-slate-700"
             }`}
           >
-            {isWeekendBlocked ? (
+            {isAccessBlocked ? (
               <Lock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
             ) : (
               <LogIn className="h-4 w-4 shrink-0" />
@@ -1060,17 +1073,17 @@ const AbsenScreen = ({ user }) => {
 
           <button
             type="button"
-            disabled={isWeekendBlocked}
+            disabled={isAccessBlocked}
             onClick={() => setActiveTab("pulang")}
             className={`flex-1 py-4 px-2 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all border-b-2 ${
-              isWeekendBlocked
+              isAccessBlocked
                 ? "text-slate-400 border-transparent cursor-not-allowed bg-slate-50/80"
                 : activeTab === "pulang"
                 ? "text-emerald-700 border-emerald-600 bg-white"
                 : "text-slate-500 border-transparent hover:text-slate-700"
             }`}
           >
-            {isWeekendBlocked ? (
+            {isAccessBlocked ? (
               <Lock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
             ) : (
               <LogOut className="h-4 w-4 shrink-0" />
@@ -1080,17 +1093,17 @@ const AbsenScreen = ({ user }) => {
 
           <button
             type="button"
-            disabled={isWeekendBlocked}
+            disabled={isAccessBlocked}
             onClick={() => setActiveTab("izin")}
             className={`flex-1 py-4 px-2 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all border-b-2 ${
-              isWeekendBlocked
+              isAccessBlocked
                 ? "text-slate-400 border-transparent cursor-not-allowed bg-slate-50/80"
                 : activeTab === "izin"
                 ? "text-emerald-700 border-emerald-600 bg-white"
                 : "text-slate-500 border-transparent hover:text-slate-700"
             }`}
           >
-            {isWeekendBlocked ? (
+            {isAccessBlocked ? (
               <Lock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
             ) : (
               <FileText className="h-4 w-4 shrink-0" />
@@ -1115,31 +1128,40 @@ const AbsenScreen = ({ user }) => {
 
         {/* TAB MASUK & PULANG: TERKUNCI OTOMATIS JIKA HARI INI ADA ACARA */}
         {/* PENGUNCIAN PENUH AKHIR PEKAN (SABTU & MINGGU) */}
-        {isWeekendBlocked ? (
-          <div className="animate-in zoom-in-95 duration-300 py-8 flex flex-col items-center">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-rose-50 rounded-full mb-5 border-2 border-rose-100 shadow-inner relative">
-              <Calendar className="h-8 w-8 text-rose-600" />
-              <div className="absolute -bottom-1 -right-1 bg-rose-600 text-white p-1.5 rounded-full border-2 border-white shadow-sm">
-                <Lock className="h-3 w-3" />
+        {isAccessBlocked ? (
+            <div className="animate-in zoom-in-95 duration-300 py-8 flex flex-col items-center">
+              <div className="inline-flex items-center justify-center w-20 h-20 bg-rose-50 rounded-full mb-5 border-2 border-rose-100 shadow-inner relative">
+                <Calendar className="h-8 w-8 text-rose-600" />
+                <div className="absolute -bottom-1 -right-1 bg-rose-600 text-white p-1.5 rounded-full border-2 border-white shadow-sm">
+                  <Lock className="h-3 w-3" />
+                </div>
+              </div>
+              <span className="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold uppercase tracking-widest mb-2">
+                {isHolidayBlocked ? "Hari Libur / Tanggal Merah" : "Hari Libur Akhir Pekan"}
+              </span>
+              <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">
+                {isHolidayBlocked ? liburHariIni.keterangan : "Modul Presensi Terkunci"}
+              </h2>
+              <div className="bg-rose-50/80 border border-rose-100 rounded-2xl p-5 mt-4 max-w-md mx-auto text-left flex items-start gap-3 shadow-sm">
+                <Info className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+                <p className="text-sm text-rose-900 leading-relaxed font-medium">
+                  {isHolidayBlocked ? (
+                    <>
+                      Sistem presensi dinonaktifkan hari ini karena{" "}
+                      <strong className="border-b border-rose-300">{liburHariIni.keterangan}</strong>.
+                    </>
+                  ) : (
+                    <>
+                      Sistem presensi reguler maupun perizinan dinonaktifkan secara otomatis pada hari{" "}
+                      <strong className="border-b border-rose-300">Sabtu dan Minggu</strong>.
+                    </>
+                  )}
+                  <span className="text-xs text-rose-700 block mt-2 leading-relaxed">
+                    Apabila terdapat kegiatan sekolah khusus hari ini, silakan hubungi <b>Admin Sekolah</b> untuk membuka kunci presensi sementara.
+                  </span>
+                </p>
               </div>
             </div>
-            <span className="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold uppercase tracking-widest mb-2">
-              Hari Libur Akhir Pekan
-            </span>
-            <h2 className="text-xl font-bold text-slate-800 mb-2 font-serif">
-              Modul Presensi Terkunci
-            </h2>
-            <div className="bg-rose-50/80 border border-rose-100 rounded-2xl p-5 mt-4 max-w-md mx-auto text-left flex items-start gap-3 shadow-sm">
-              <Info className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-              <p className="text-sm text-rose-900 leading-relaxed font-medium">
-                Sistem presensi reguler maupun perizinan dinonaktifkan secara otomatis pada hari{" "}
-                <strong className="border-b border-rose-300">Sabtu dan Minggu</strong>.
-                <span className="text-xs text-rose-700 block mt-2 leading-relaxed">
-                  Apabila terdapat kegiatan sekolah khusus pada akhir pekan ini, silakan hubungi <b>Admin Sekolah</b> untuk membuka kunci presensi sementara.
-                </span>
-              </p>
-            </div>
-          </div>
         ) : (activeTab === "masuk" || activeTab === "pulang") && isAcaraAktif ? (
           <div className="animate-in zoom-in-95 duration-300 py-6">
             <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-50 rounded-full mb-5 border-2 border-indigo-100 shadow-inner relative">
@@ -3137,6 +3159,7 @@ const PengaturanSistem = () => {
         {/* KOLOM KANAN ATAS: KARTU PENGUNCIAN ABSENSI SABTU & MINGGU */}
         <div className="space-y-6">
           <WeekendLockCard />
+          <HolidayManagerCard />
         </div>
       </div>
     </div>

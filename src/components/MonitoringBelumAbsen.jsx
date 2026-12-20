@@ -23,7 +23,7 @@ const NAMA_BULAN_SHORT = [
 ];
 
 // Menghitung daftar tanggal hari kerja (Senin-Jumat) yang sudah berjalan di bulan terpilih
-const getEffectiveWorkdays = (yearMonth, includeSaturday = false) => {
+const getEffectiveWorkdays = (yearMonth, includeSaturday = false, holidaySet = new Set()) => {
   if (!yearMonth) return [];
   const [yyyyStr, mmStr] = yearMonth.split("-");
   const year = parseInt(yyyyStr, 10);
@@ -55,10 +55,13 @@ const getEffectiveWorkdays = (yearMonth, includeSaturday = false) => {
     if (!isSunday && (includeSaturday || !isSaturday)) {
       const dd = String(d).padStart(2, "0");
       const mm = String(month).padStart(2, "0");
-      workdays.push({
-        dbFormat: `${dd}/${mm}/${year}`,
-        shortLabel: `${dd} ${NAMA_BULAN_SHORT[month - 1]}`,
-      });
+      const isoKey = `${year}-${mm}-${dd}`;
+      if (!holidaySet.has(isoKey)) {
+        workdays.push({
+          dbFormat: `${dd}/${mm}/${year}`,
+          shortLabel: `${dd} ${NAMA_BULAN_SHORT[month - 1]}`,
+        });
+      }
     }
   }
   return workdays;
@@ -77,6 +80,7 @@ const MonitoringBelumAbsen = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState("belum_semua"); // "belum_semua" | "nol_absen" | "bolong" | "lengkap"
   const [copiedNip, setCopiedNip] = useState(null);
+  const [holidaySet, setHolidaySet] = useState(new Set());
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -85,7 +89,7 @@ const MonitoringBelumAbsen = () => {
       const suffixPattern = `%/${mm}/${yyyy}`;
 
       // Parallel fetch: hanya tarik data absensi pada bulan terpilih agar super ringan
-      const [resPegawai, resAbsen] = await Promise.all([
+      const [resPegawai, resAbsen, resLibur] = await Promise.all([
         supabase
           .from("pegawai")
           .select("username, name, role, is_admin")
@@ -94,6 +98,7 @@ const MonitoringBelumAbsen = () => {
           .from("absensi")
           .select("nip_guru, tanggal, jenis_absen")
           .like("tanggal", suffixPattern),
+        supabase.from("hari_libur").select("tanggal"),
       ]);
 
       if (!resPegawai.error && resPegawai.data) {
@@ -105,6 +110,10 @@ const MonitoringBelumAbsen = () => {
 
       if (!resAbsen.error && resAbsen.data) {
         setAbsensiList(resAbsen.data);
+      }
+
+      if (!resLibur.error && resLibur.data) {
+        setHolidaySet(new Set(resLibur.data.map((h) => h.tanggal)));
       }
     } catch (err) {
       console.error("Gagal memuat data monitoring:", err);
@@ -119,8 +128,8 @@ const MonitoringBelumAbsen = () => {
 
   // Hitung hari kerja efektif di memori
   const effectiveWorkdays = useMemo(
-    () => getEffectiveWorkdays(selectedBulan, includeSaturday),
-    [selectedBulan, includeSaturday]
+    () => getEffectiveWorkdays(selectedBulan, includeSaturday, holidaySet),
+  [selectedBulan, includeSaturday, holidaySet]
   );
 
   // Analisa tanggal yang terlewat per guru (O(1) Lookup menggunakan Set)

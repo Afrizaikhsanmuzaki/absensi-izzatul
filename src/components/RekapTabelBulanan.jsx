@@ -23,7 +23,7 @@ const NAMA_BULAN_ID = [
 ];
 
 // Menghitung daftar tanggal hari kerja efektif (Senin-Jumat) pada bulan terpilih
-const getEffectiveWorkdaySet = (yearMonth, includeSaturday = false) => {
+const getEffectiveWorkdaySet = (yearMonth, includeSaturday = false, holidaySet = new Set()) => {
   if (!yearMonth) return new Set();
   const [yyyyStr, mmStr] = yearMonth.split("-");
   const year = parseInt(yyyyStr, 10);
@@ -51,7 +51,10 @@ const getEffectiveWorkdaySet = (yearMonth, includeSaturday = false) => {
     if (day !== 0 && (includeSaturday || day !== 6)) {
       const dd = String(d).padStart(2, "0");
       const mm = String(month).padStart(2, "0");
-      workdaySet.add(`${dd}/${mm}/${year}`);
+      const isoKey = `${year}-${mm}-${dd}`;
+      if (!holidaySet.has(isoKey)) {
+        workdaySet.add(`${dd}/${mm}/${year}`);
+      }
     }
   }
   return workdaySet;
@@ -69,6 +72,7 @@ const RekapTabelBulanan = () => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("nama_asc");
+  const [holidaySet, setHolidaySet] = useState(new Set());
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -76,7 +80,7 @@ const RekapTabelBulanan = () => {
       const [yyyy, mm] = selectedBulan.split("-");
       const suffixPattern = `%/${mm}/${yyyy}`;
 
-      const [resPegawai, resAbsen] = await Promise.all([
+      const [resPegawai, resAbsen, resLibur] = await Promise.all([
         supabase
           .from("pegawai")
           .select("username, name, role, is_admin")
@@ -85,6 +89,7 @@ const RekapTabelBulanan = () => {
           .from("absensi")
           .select("nip_guru, tanggal, jenis_absen, status")
           .like("tanggal", suffixPattern),
+        supabase.from("hari_libur").select("tanggal"),
       ]);
 
       if (!resPegawai.error && resPegawai.data) {
@@ -96,6 +101,10 @@ const RekapTabelBulanan = () => {
 
       if (!resAbsen.error && resAbsen.data) {
         setAbsensiList(resAbsen.data);
+      }
+
+      if (!resLibur.error && resLibur.data) {
+        setHolidaySet(new Set(resLibur.data.map((h) => h.tanggal)));
       }
     } catch (err) {
       console.error("Gagal memuat rekap tabel bulanan:", err);
@@ -109,8 +118,8 @@ const RekapTabelBulanan = () => {
   }, [selectedBulan]);
 
   const effectiveWorkdaySet = useMemo(
-    () => getEffectiveWorkdaySet(selectedBulan, includeSaturday),
-    [selectedBulan, includeSaturday]
+    () => getEffectiveWorkdaySet(selectedBulan, includeSaturday, holidaySet),
+    [selectedBulan, includeSaturday, holidaySet]
   );
 
   const rekapRows = useMemo(() => {

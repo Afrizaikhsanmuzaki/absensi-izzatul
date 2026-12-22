@@ -853,6 +853,9 @@ const KelolaPerizinan = () => {
   // ============================================================================
   // --- KOMPONEN ADMIN: REKAP ABSENSI KESELURUHAN ---
   // ============================================================================
+  // ============================================================================
+  // --- KOMPONEN ADMIN: REKAP ABSENSI KESELURUHAN ---
+  // ============================================================================
   const RekapAbsensi = () => {
     const [guruList, setGuruList] = useState([]);
     const [absensiList, setAbsensiList] = useState([]);
@@ -861,23 +864,46 @@ const KelolaPerizinan = () => {
     const currentMonthValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
     const [selectedBulan, setSelectedBulan] = useState(currentMonthValue);
     const [selectedGuru, setSelectedGuru] = useState(null);
-  
-    // <--- BARU: Fungsi fetchData dipisah agar bisa dipanggil otomatis setelah Input Massal
-    const fetchData = async () => {
+
+    // 1. FIX SERVER-SIDE FILTER: Hanya tarik data absensi sesuai bulan yang dipilih
+    const fetchData = async (bulanTarget = selectedBulan) => {
+      if (!bulanTarget || !bulanTarget.includes("-")) return;
+
       setIsLoading(true);
       try {
-        const { data: dbGuru } = await supabase.from("pegawai").select("username, name").eq("role", "Guru");
-        setGuruList(dbGuru || []);
-        const { data: dbAbsen } = await supabase.from("absensi").select("*");
-        setAbsensiList(dbAbsen || []);
-      } catch (err) {}
-      setIsLoading(false);
+        const [yyyy, mm] = bulanTarget.split("-");
+        const [resGuru, resAbsen] = await Promise.all([
+          supabase.from("pegawai").select("username, name").eq("role", "Guru"),
+          supabase
+            .from("absensi")
+            .select("*")
+            .like("tanggal", `%/${mm}/${yyyy}`)
+            .order("id", { ascending: false }),
+        ]);
+        setGuruList(resGuru.data || []);
+        setAbsensiList(resAbsen.data || []);
+      } catch (err) {
+        console.error("Gagal memuat rekap absensi:", err);
+      } finally {
+        setIsLoading(false);
+      }
     };
-  
+
+    // Muat ulang otomatis setiap kali Admin mengganti bulan
     useEffect(() => {
-      fetchData();
-    }, []);
-  
+      fetchData(selectedBulan);
+    }, [selectedBulan]);
+
+    // 2. FIX URUTAN KRONOLOGIS (DD/MM/YYYY -> YYYY-MM-DD, tanpa memutasi state asli)
+    const sortByTanggalDesc = (list) =>
+      [...list].sort((a, b) => {
+        const toIso = (tgl = "") => {
+          const [d = "00", m = "00", y = "0000"] = tgl.split("/");
+          return `${y}-${m}-${d}`;
+        };
+        return toIso(b.tanggal).localeCompare(toIso(a.tanggal));
+      });
+
     const filterAbsenByBulan = (absenData, filterBulan) => {
       return absenData.filter((a) => {
         const parts = a.tanggal ? a.tanggal.split("/") : [];
@@ -885,22 +911,35 @@ const KelolaPerizinan = () => {
         return false;
       });
     };
-  
+
     const absenBulanIni = filterAbsenByBulan(absensiList, selectedBulan);
-  
-    // FIX LOGIKA STATISTIK
+
     const hitungStatistikGuru = (nip) => {
-      const absenGuru = absenBulanIni.filter((a) => a.nip_guru === nip);
+      const absenGuru = sortByTanggalDesc(
+        absenBulanIni.filter((a) => a.nip_guru === nip)
+      );
       const hadir = absenGuru.filter((a) => a.jenis_absen?.includes("Hadir")).length;
       const telat = absenGuru.filter((a) => a.status === "Terlambat").length;
-      const izinSakit = absenGuru.filter((a) => ["Izin", "Sakit", "Dinas Luar"].includes(a.jenis_absen)).length;
+      const izinSakit = absenGuru.filter((a) =>
+        ["Izin", "Sakit", "Dinas Luar"].includes(a.jenis_absen)
+      ).length;
       return { hadir, telat, izinSakit, records: absenGuru };
     };
-  
+
     const downloadCSV = (guruData, records) => {
-      if (records.length === 0) { alert("Tidak ada data absen di bulan ini untuk diunduh."); return; }
+      if (records.length === 0) {
+        alert("Tidak ada data absen di bulan ini untuk diunduh.");
+        return;
+      }
       const headers = ["Tanggal", "Jenis Absen", "Jam Masuk", "Jam Pulang", "Status", "Jarak/Keterangan"];
-      const rows = records.map((r) => [r.tanggal, r.jenis_absen || "Hadir", r.waktu_absen || "-", r.waktu_pulang || "-", r.status, `"${r.keterangan || r.jarak || ""}"`]);
+      const rows = records.map((r) => [
+        r.tanggal,
+        r.jenis_absen || "Hadir",
+        r.waktu_absen || "-",
+        r.waktu_pulang || "-",
+        r.status,
+        `"${r.keterangan || r.jarak || ""}"`,
+      ]);
       const csvContent = [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
@@ -911,12 +950,18 @@ const KelolaPerizinan = () => {
       link.click();
       document.body.removeChild(link);
     };
-  
+
     const downloadPDF = (guruData, records) => {
-      if (records.length === 0) { alert("Tidak ada data absen di bulan ini untuk dicetak."); return; }
+      if (records.length === 0) {
+        alert("Tidak ada data absen di bulan ini untuk dicetak.");
+        return;
+      }
       const printWindow = window.open("", "_blank");
-      if (!printWindow) { alert("Pop-up diblokir oleh browser! Mohon izinkan pop-up."); return; }
-  
+      if (!printWindow) {
+        alert("Pop-up diblokir oleh browser! Mohon izinkan pop-up.");
+        return;
+      }
+
       printWindow.document.write(`
         <!DOCTYPE html>
         <html>
@@ -959,7 +1004,7 @@ const KelolaPerizinan = () => {
                 <tr><th>Tanggal</th><th>Jenis Absen</th><th>Keterangan Tambahan</th><th>Jam Masuk</th><th>Jam Pulang</th><th>Status Sistem</th></tr>
               </thead>
               <tbody>
-                ${records.sort((a, b) => b.tanggal.split("/").reverse().join("").localeCompare(a.tanggal.split("/").reverse().join(""))).map((r) => `
+                ${records.map((r) => `
                   <tr>
                     <td><strong>${r.tanggal}</strong></td>
                     <td>${r.jenis_absen || "Hadir"}</td>
@@ -981,7 +1026,7 @@ const KelolaPerizinan = () => {
       `);
       printWindow.document.close();
     };
-  
+
     return (
       <div className="space-y-6 animate-in fade-in duration-500 relative">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
@@ -989,17 +1034,21 @@ const KelolaPerizinan = () => {
             <h2 className="text-2xl font-bold text-slate-800 font-serif">Rekapitulasi Absensi</h2>
             <p className="text-sm text-slate-500 mt-1">Pantau & Ekspor performa kehadiran per entitas Guru.</p>
           </div>
-  
-          {/* <--- BARU: Tombol Input Absensi Massal terpasang di sebelah Filter Bulan */}
+
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-            <BulkAbsenModal onSuccess={fetchData} />
+            <BulkAbsenModal onSuccess={() => fetchData(selectedBulan)} />
             <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm flex items-center hover:border-emerald-300 transition-colors flex-1 sm:flex-none">
               <div className="px-3 text-emerald-600"><Filter className="h-5 w-5" /></div>
-              <input type="month" value={selectedBulan} onChange={(e) => setSelectedBulan(e.target.value)} className="bg-transparent border-none text-sm font-bold text-slate-700 focus:ring-0 outline-none pr-3 cursor-pointer w-full" />
+              <input
+                type="month"
+                value={selectedBulan}
+                onChange={(e) => setSelectedBulan(e.target.value)}
+                className="bg-transparent border-none text-sm font-bold text-slate-700 focus:ring-0 outline-none pr-3 cursor-pointer w-full"
+              />
             </div>
           </div>
         </div>
-        
+
         {isLoading ? (
           <div className="py-20 text-center bg-white rounded-3xl border border-slate-200 shadow-sm">
             <RefreshCw className="h-10 w-10 animate-spin mx-auto text-emerald-500 mb-4" />
@@ -1030,7 +1079,7 @@ const KelolaPerizinan = () => {
             })}
           </div>
         )}
-        
+
         {selectedGuru && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6">
             <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setSelectedGuru(null)}></div>
@@ -1046,7 +1095,7 @@ const KelolaPerizinan = () => {
                   <button onClick={() => setSelectedGuru(null)} className="p-3 bg-white border border-slate-200 text-slate-500 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors"><X className="h-5 w-5" /></button>
                 </div>
               </div>
-              
+
               <div className="overflow-y-auto flex-1 p-6 md:p-8 bg-white scrollbar-thin scrollbar-thumb-slate-200">
                 {selectedGuru.stats.records.length === 0 ? (
                   <div className="py-16 text-center bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl"><FileText className="h-12 w-12 text-slate-300 mx-auto mb-4" /><p className="text-slate-600 font-bold text-lg">Belum Ada Rekam Jejak</p></div>
@@ -1055,14 +1104,13 @@ const KelolaPerizinan = () => {
                     <table className="w-full text-left text-sm border-collapse">
                       <thead><tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200"><th className="p-5 font-bold">Tanggal</th><th className="p-5 font-bold">Jenis / Keterangan</th><th className="p-5 font-bold">Jam Masuk</th><th className="p-5 font-bold">Jam Pulang</th><th className="p-5 font-bold text-right">Status Sistem</th></tr></thead>
                       <tbody className="divide-y divide-slate-100">
-                        {selectedGuru.stats.records.sort((a, b) => b.tanggal.split("/").reverse().join("").localeCompare(a.tanggal.split("/").reverse().join(""))).map((absen, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
+                        {selectedGuru.stats.records.map((absen, idx) => (
+                          <tr key={absen.id || idx} className="hover:bg-slate-50/60 transition-colors">
                             <td className="p-5 font-bold text-slate-700 whitespace-nowrap">{absen.tanggal}</td>
                             <td className="p-5">
                               <span className={`inline-block px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider mb-1.5 border ${absen.jenis_absen?.includes("Hadir") ? "bg-emerald-50 border-emerald-100 text-emerald-700" : "bg-amber-50 border-amber-100 text-amber-700"}`}>{absen.jenis_absen || "Hadir"}</span>
                               {!absen.jenis_absen?.includes("Hadir") && (<p className="text-xs text-slate-500 leading-relaxed max-w-[250px] italic">"{absen.keterangan}"</p>)}
                             </td>
-                            {/* FIX PENAMPILAN JAM MASUK DI MODAL ADMIN */}
                             <td className="p-5 font-mono font-bold text-slate-600">{absen.jenis_absen?.includes("Hadir") ? absen.waktu_absen || "-" : "-"}</td>
                             <td className="p-5 font-mono font-bold text-slate-600">{absen.waktu_pulang || "-"}</td>
                             <td className="p-5 text-right">

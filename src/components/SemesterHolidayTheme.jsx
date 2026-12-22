@@ -28,7 +28,7 @@ const getActiveSemesterTheme = () => {
   const day = nowWIB.getDate();
 
   // Libur Semester 1 (Ganjil): 18 Desember – 5 Januari
-  if ((month === 12 && day >= 22) || (month === 1 && day <= 5)) {
+  if ((month === 12 && day >= 23) || (month === 1 && day <= 5)) {
     return "semester1";
   }
 
